@@ -6,7 +6,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, theme, home, layout, terminals } from "herdr";
+import { openOverlay, panes, props, run, theme, home, layout, terminals } from "herdr";
 import { paneBadge } from "./session-route.mjs";
 
 // Match the first visible tab frame, including the active child of a stack.
@@ -66,7 +66,8 @@ export default class Pane extends View {
     const st = p.status;
     const pane = p.pane;
     const terminal = p.terminal ? terminals().find((item) => item.address === p.terminal) : null;
-    const badge = paneBadge(terminal?.labels);
+    // Agents with no account labels still get a badge, to pick one.
+    const badge = paneBadge(terminal?.labels) ?? (p.program?.agent ? { text: "Account", tooltip: "Click to switch account", route: null } : null);
     const badgeColor = badge?.route === "api" ? t.ansi3 : badge?.route === "subscription" ? t.done : t.muted;
     const bottom = paneFrame(layout())?.header?.position === "bottom";
     return h_flex()
@@ -85,8 +86,13 @@ export default class Pane extends View {
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name))
       .when(Boolean(badge), (el) => el.child(div().flex_none().h(18).px(6).flex().items_center().rounded(5)
+        .id(`pane-account-${pane}`).cursor_pointer().hover((s) => s.bg(`${badgeColor}38`))
         .bg(`${badgeColor}22`).text_size(10).font_semibold().text_color(badgeColor)
-        .tooltip(badge.tooltip).child(badge.text)))
+        .tooltip(badge.tooltip).child(badge.text)
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          openOverlay({ mod: "account-switch", kind: "popup", width: 320, height: 260, props: { pane, terminal: p.terminal } });
+        })))
       .child(div().flex_1().truncate().text_color(t.dim).child(folder(p.cwd)))
       .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
       .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))

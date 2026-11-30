@@ -9,6 +9,7 @@ import { discoverAccountProfiles, launchArgv, resolveProfile } from "./account-p
 import { inspectAuthMode, serializeSettings, switchAuthMode } from "./claude-auth.mjs";
 import { prepareCodexPiProfile } from "./codex-pi-profile.mjs";
 import { prepareMove } from "./chat-move.mjs";
+import { descendants, locateChat } from "./chat-locate.mjs";
 import { syncPrograms } from "./account-programs.mjs";
 
 function switchClaudeAuth(profile, targetMode) {
@@ -55,6 +56,15 @@ function main() {
       return { id: profile.id, kind: profile.kind, label: profile.label, email: identity.email, color: profile.color };
     });
     process.stdout.write(JSON.stringify({ accounts }));
+    return;
+  }
+  if (action === "chat") {
+    // The chat running in a Herdr terminal, so its account can be switched.
+    const found = JSON.parse(spawnSync("hc", ["get", id], { encoding: "utf8" }).stdout || "{}");
+    const terminal = found.terminal ?? found;
+    const ps = spawnSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8" }).stdout ?? "";
+    const chat = terminal.pid ? locateChat({ labels: terminal.labels ?? {}, pids: descendants(ps, terminal.pid), profiles }) : null;
+    process.stdout.write(JSON.stringify({ chat }));
     return;
   }
   if (action === "sync-programs") {

@@ -102,26 +102,40 @@ export default class AccountUsage extends View {
     });
   }
 
-  // The focused tab's Pi conversation, which its pi extension labels with the
-  // session file, so a Codex card can fork it under that account.
+  // The chat this popup is about: the pane whose account badge opened it, else
+  // the focused one.
   focusedChat() {
     const current = focused();
-    if (!current?.terminal) return null;
-    const terminal = terminals().find((candidate) => candidate.address === current.terminal);
+    const pane = props()?.pane ?? current?.pane;
+    const address = props()?.terminal ?? current?.terminal;
+    if (!pane || !address) return null;
+    const terminal = terminals().find((candidate) => candidate.address === address);
     const labels = terminal?.labels ?? {};
     // Pi labels its session file, the Claude SessionStart hook its transcript.
     const kind = labels["herdr.pi.session"] ? "codex" : labels["herdr.claude.session"] ? "claude" : null;
     if (!kind) return null;
     const file = labels[kind === "codex" ? "herdr.pi.session" : "herdr.claude.session"];
-    return { kind, file, accountId: labels["herdr.account.id"] ?? null, cwd: current.cwd };
+    return { kind, file, pane, accountId: labels["herdr.account.id"] ?? null };
   }
 
-  openTab(account, name, args = [], folder = focused()?.cwd, action = "launch") {
+  // Continues the chat on another account in the same place: the new agent
+  // opens beside the old one, which then closes. The old account keeps its copy.
+  switchChat(account, chat) {
+    closeOverlay(props().overlay);
+    run("pane.split", {
+      direction: "right",
+      pane: chat.pane,
+      argv: ["node", `${appHome()}/mods/account-usage/account-control.mjs`, "move", account.id, chat.file],
+    });
+    run("pane.close", { pane: chat.pane });
+  }
+
+  openTab(account, name, args = [], folder = focused()?.cwd) {
     closeOverlay(props().overlay);
     run("tab.new", {
       name,
       ...(folder ? { folder } : {}),
-      argv: ["node", `${appHome()}/mods/account-usage/account-control.mjs`, action, account.id, ...args],
+      argv: ["node", `${appHome()}/mods/account-usage/account-control.mjs`, "launch", account.id, ...args],
     });
   }
 
@@ -185,9 +199,9 @@ export default class AccountUsage extends View {
         .when(ready, (el) => el.child(h_flex().gap(3).items_center().text_size(9).text_color(t.ansi1)
           .child(div().size(5).rounded_full().bg(t.ansi1)).child("Ready")))
         .when(Boolean(account.stale), (el) => el.child(div().text_size(9).text_color(t.ansi3).child("Cached")))
-        .when(canMove, (el) => el.child(this.tabButton(t, account, "move", "Move chat here",
-          `Continue the focused conversation in a new ${account.label} tab`,
-          () => this.openTab(account, `${account.label} · moved`, [chat.file], chat.cwd, "move"))))
+        .when(canMove, (el) => el.child(this.tabButton(t, account, "move", "Use for this chat",
+          `Continue this chat on ${account.label}, in the same pane`,
+          () => this.switchChat(account, chat))))
         .child(this.tabButton(t, account, "new", "New tab", `Start a new ${account.label} chat`, () => this.openTab(account, account.label)))
         .when(account.kind === "claude" && ["subscription", "api"].includes(account.authMode), (el) => el.child(this.authToggle(t, account)))
         .child(div().w(14).text_center().text_size(10).text_color(t.dim).child(expanded ? "▴" : "▾")))
@@ -218,6 +232,6 @@ export default class AccountUsage extends View {
         .when(Boolean(this.error), (el) => el.child(div().p(12).rounded(8).bg(t.ansi1 + "16").text_color(t.ansi1).child(this.error)))
         .children(this.results.map((account, index) => this.card(t, account, index))))
       .child(h_flex().h(26).flex_none().px(12).items_center().border_t(1).border_color(t.border).text_size(9.5).text_color(t.dim)
-        .child("R refresh · Click an account for pace details · New tab or Move chat here opens a tab on that account"));
+        .child("R refresh · Click an account for pace details · Use for this chat switches its account in place · New tab starts one"));
   }
 }
