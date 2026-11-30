@@ -28,11 +28,11 @@ function labelTerminal(profile) {
   }
 }
 
-function launch(profile) {
+function launch(profile, args) {
   labelTerminal(profile);
   const piAgentDir = profile.kind === "codex" ? prepareCodexPiProfile(profile) : undefined;
-  const [command, ...args] = launchArgv(profile, { piAgentDir });
-  const result = spawnSync(command, args, { env: process.env, stdio: "inherit" });
+  const [command, ...argv] = launchArgv(profile, { piAgentDir, args });
+  const result = spawnSync(command, argv, { env: process.env, stdio: "inherit" });
   if (result.error) throw result.error;
   if (result.signal) {
     process.kill(process.pid, result.signal);
@@ -42,7 +42,7 @@ function launch(profile) {
 }
 
 function main() {
-  const [action, id, value] = process.argv.slice(2);
+  const [action, id, value, ...rest] = process.argv.slice(2);
   const profiles = colorAccountProfiles(discoverAccountProfiles());
   if (action === "list") {
     const accounts = profiles.map((profile) => {
@@ -53,7 +53,7 @@ function main() {
     return;
   }
   const profile = resolveProfile(profiles, id);
-  if (action === "launch") return launch(profile);
+  if (action === "launch") return launch(profile, [value, ...rest].filter((arg) => arg !== undefined));
   if (action === "switch-auth") {
     const mode = switchClaudeAuth(profile, value);
     process.stdout.write(JSON.stringify({ id: profile.id, mode }));

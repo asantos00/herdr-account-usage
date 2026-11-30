@@ -91,12 +91,12 @@ export function resolveProfile(profiles, id) {
   return profile;
 }
 
-export function launchArgv(profile, { piAgentDir } = {}) {
+export function launchArgv(profile, { piAgentDir, args = [] } = {}) {
   const provider = PROVIDERS[profile.kind];
   if (!provider) throw new Error(`Unsupported account kind: ${profile.kind}`);
   if (profile.kind === "codex") {
     if (!piAgentDir) throw new Error("A Pi account profile is required for Codex launches.");
-    return ["env", `${provider.env}=${profile.configDir}`, `PI_CODING_AGENT_DIR=${piAgentDir}`, ...provider.command];
+    return ["env", `${provider.env}=${profile.configDir}`, `PI_CODING_AGENT_DIR=${piAgentDir}`, ...provider.command, ...args];
   }
-  return ["env", `${provider.env}=${profile.configDir}`, ...provider.command];
+  return ["env", `${provider.env}=${profile.configDir}`, ...provider.command, ...args];
 }

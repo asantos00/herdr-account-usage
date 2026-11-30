@@ -31,7 +31,7 @@ Each Claude toggle changes only newly started sessions for that profile. It move
 - `mods/account-agents/main.js` clones the shipped Agents view and colors program-icon tiles from path-free `herdr.account.*` terminal labels.
 - `account-colors.mjs` assigns provider-aware display colors and builds the safe labels written before an account CLI starts.
 - `account-profiles.mjs` discovers default and suffixed CLI homes or reads an exact local `accounts.json` registry. It gives each profile a path-free stable ID and builds isolated Claude or Pi launch commands.
-- `codex-pi-profile.mjs` creates one protected Pi agent directory per Codex identity, imports that subscription's OAuth credential, keeps its Pi sessions separate, and links the remaining Pi resources to the normal agent directory.
+- `codex-pi-profile.mjs` creates one Pi agent directory per Codex identity with its own Pi-owned login (seeded with shared API keys only, never OAuth tokens) and separate sessions, and links the remaining Pi resources to the normal agent directory.
 - `account-identity.mjs` reads only display identity: Codex's email/name claims and Claude's cached OAuth account metadata. An explicit local `email` field is the fallback.
 - `account-control.mjs` resolves a profile ID at launch time, starts Claude or Pi with the matching account environment, and applies profile-specific Claude billing changes without exposing credential paths to shared state.
 - `usage-helper.mjs` reads every discovered Codex and Claude CLI credential in memory, fetches provider usage, normalizes Enterprise extra-credit spend when plan windows are unavailable, writes sanitized per-profile cache and history files atomically with mode `0600`, and emits JSON for the mods.

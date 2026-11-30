@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { appHome, checking, closeOverlay, exec, props, setShared, shared, theme } from "herdr";
+import { appHome, checking, closeOverlay, exec, focused, props, run, setShared, shared, terminals, theme } from "herdr";
 import { subscriptionCapacityAvailable } from "./claude-auth.mjs";
 import { extraUsageWords } from "./extra-usage.mjs";
 
@@ -100,6 +100,34 @@ export default class AccountUsage extends View {
     });
   }
 
+  // The focused tab's Pi conversation, which its pi extension labels with the
+  // session file, so a Codex card can fork it under that account.
+  focusedChat() {
+    const current = focused();
+    if (!current?.terminal) return null;
+    const terminal = terminals().find((candidate) => candidate.address === current.terminal);
+    const sessionFile = terminal?.labels?.["herdr.pi.session"];
+    return sessionFile ? { sessionFile, accountId: terminal.labels["herdr.account.id"] ?? null, cwd: current.cwd } : null;
+  }
+
+  openTab(account, name, args = [], folder = focused()?.cwd) {
+    closeOverlay(props().overlay);
+    run("tab.new", {
+      name,
+      ...(folder ? { folder } : {}),
+      argv: ["node", `${appHome()}/mods/account-usage/account-control.mjs`, "launch", account.id, ...args],
+    });
+  }
+
+  tabButton(t, account, key, label, tooltip, onClick) {
+    return div().id(`account-${key}-${account.id}`).h(22).px(7).flex_none().flex().items_center().rounded(5)
+      .bg(t.raised).text_size(9.5).text_color(t.muted).cursor_pointer().tooltip(tooltip)
+      .hover((el) => el.bg(t.hover).text_color(t.foreground))
+      .on_mouse_down("left", (_event, cx) => cx.stop_propagation())
+      .on_click((_event, cx) => { cx.stop_propagation(); onClick(); })
+      .child(label);
+  }
+
   subscriptionReady(account) {
     return subscriptionCapacityAvailable(account.authMode, account);
   }
@@ -137,6 +165,8 @@ export default class AccountUsage extends View {
     const hasWindows = Boolean(account.session || account.weekly || account.extra);
     const ready = account.kind === "claude" && this.subscriptionReady(account);
     const expanded = this.expanded.has(account.id);
+    const chat = account.kind === "codex" ? this.focusedChat() : null;
+    const canMove = Boolean(chat) && chat.accountId !== account.id;
     return v_flex().id(`account-${index}`).flex_none().p(8).gap(5).rounded(8).border_1().border_color(t.border).bg(t.background)
       .child(h_flex().id(`account-head-${account.id}`).h(28).items_center().gap(7).cursor_pointer().rounded(6).hover((el) => el.bg(t.hover))
         .on_click((_event, cx) => { expanded ? this.expanded.delete(account.id) : this.expanded.add(account.id); cx.notify(); })
@@ -149,6 +179,10 @@ export default class AccountUsage extends View {
         .when(ready, (el) => el.child(h_flex().gap(3).items_center().text_size(9).text_color(t.ansi1)
           .child(div().size(5).rounded_full().bg(t.ansi1)).child("Ready")))
         .when(Boolean(account.stale), (el) => el.child(div().text_size(9).text_color(t.ansi3).child("Cached")))
+        .when(canMove, (el) => el.child(this.tabButton(t, account, "move", "Move chat here",
+          `Continue the focused Pi conversation in a new ${account.label} tab`,
+          () => this.openTab(account, `${account.label} · moved`, ["--fork", chat.sessionFile], chat.cwd))))
+        .child(this.tabButton(t, account, "new", "New tab", `Start a new ${account.label} chat`, () => this.openTab(account, account.label)))
         .when(account.kind === "claude" && ["subscription", "api"].includes(account.authMode), (el) => el.child(this.authToggle(t, account)))
         .child(div().w(14).text_center().text_size(10).text_color(t.dim).child(expanded ? "▴" : "▾")))
       .when(Boolean(account.error), (el) => el.child(div().px(7).py(5).rounded(6).bg(t.ansi1 + "16").text_color(t.ansi1).text_size(10).child(account.error)))
@@ -178,6 +212,6 @@ export default class AccountUsage extends View {
         .when(Boolean(this.error), (el) => el.child(div().p(12).rounded(8).bg(t.ansi1 + "16").text_color(t.ansi1).child(this.error)))
         .children(this.results.map((account, index) => this.card(t, account, index))))
       .child(h_flex().h(26).flex_none().px(12).items_center().border_t(1).border_color(t.border).text_size(9.5).text_color(t.dim)
-        .child("R refresh · Click an account for pace details · Cmd+Shift+P starts a chat"));
+        .child("R refresh · Click an account for pace details · New tab or Move chat here opens a tab on that account"));
   }
 }
