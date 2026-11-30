@@ -8,6 +8,7 @@ import { identityForAccount } from "./account-identity.mjs";
 import { discoverAccountProfiles, launchArgv, resolveProfile } from "./account-profiles.mjs";
 import { inspectAuthMode, serializeSettings, switchAuthMode } from "./claude-auth.mjs";
 import { prepareCodexPiProfile } from "./codex-pi-profile.mjs";
+import { prepareMove } from "./chat-move.mjs";
 import { syncPrograms } from "./account-programs.mjs";
 
 function switchClaudeAuth(profile, targetMode) {
@@ -32,11 +33,11 @@ function labelTerminal(profile) {
   }
 }
 
-function launch(profile, args) {
+function launch(profile, args, cwd) {
   labelTerminal(profile);
   const piAgentDir = profile.kind === "codex" ? prepareCodexPiProfile(profile) : undefined;
   const [command, ...argv] = launchArgv(profile, { piAgentDir, args });
-  const result = spawnSync(command, argv, { env: process.env, stdio: "inherit" });
+  const result = spawnSync(command, argv, { env: process.env, stdio: "inherit", ...(cwd ? { cwd } : {}) });
   if (result.error) throw result.error;
   if (result.signal) {
     process.kill(process.pid, result.signal);
@@ -63,6 +64,10 @@ function main() {
   }
   const profile = resolveProfile(profiles, id);
   if (action === "launch") return launch(profile, [value, ...rest].filter((arg) => arg !== undefined));
+  if (action === "move") {
+    const { args, cwd } = prepareMove(profile, value);
+    return launch(profile, args, cwd);
+  }
   if (action === "switch-auth") {
     const mode = switchClaudeAuth(profile, value);
     process.stdout.write(JSON.stringify({ id: profile.id, mode }));

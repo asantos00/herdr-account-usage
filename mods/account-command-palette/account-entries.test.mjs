@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { accountEntries } from "./account-entries.mjs";
+import { accountEntries, chatOf, switchEntries } from "./account-entries.mjs";
 
 test("turns discovered profiles into searchable command-palette entries", () => {
   assert.deepEqual(accountEntries([
@@ -20,4 +20,23 @@ test("turns discovered profiles into searchable command-palette entries", () => 
 
 test("ignores incomplete profile records", () => {
   assert.deepEqual(accountEntries([{ id: "missing-label" }, { label: "missing id" }, null]), []);
+});
+
+test("reads the chat a terminal is running from its labels", () => {
+  assert.deepEqual(chatOf({ "herdr.pi.session": "/s.jsonl", "herdr.account.id": "codex-a" }), { kind: "codex", file: "/s.jsonl", accountId: "codex-a" });
+  assert.deepEqual(chatOf({ "herdr.claude.session": "/t.jsonl" }), { kind: "claude", file: "/t.jsonl", accountId: null });
+  assert.equal(chatOf({ "herdr.account.id": "codex-a" }), null);
+  assert.equal(chatOf(undefined), null);
+});
+
+test("offers to switch a chat to every other account of its kind", () => {
+  const accounts = [
+    { id: "claude-a", kind: "claude", label: "Claude A" },
+    { id: "claude-b", kind: "claude", label: "Claude B", email: "b@x.com" },
+    { id: "codex-c", kind: "codex", label: "Codex C" },
+  ];
+  const entries = switchEntries(accounts, { kind: "claude", file: "/t.jsonl", accountId: "claude-a" });
+  assert.deepEqual(entries.map((entry) => [entry.title, entry.switchTo]), [["Switch this chat to Claude B", "claude-b"]]);
+  assert.match(entries[0].words, /b@x\.com/);
+  assert.deepEqual(switchEntries(accounts, null), []);
 });
