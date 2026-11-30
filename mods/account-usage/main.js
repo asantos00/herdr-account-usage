@@ -108,16 +108,20 @@ export default class AccountUsage extends View {
     const current = focused();
     if (!current?.terminal) return null;
     const terminal = terminals().find((candidate) => candidate.address === current.terminal);
-    const sessionFile = terminal?.labels?.["herdr.pi.session"];
-    return sessionFile ? { sessionFile, accountId: terminal.labels["herdr.account.id"] ?? null, cwd: current.cwd } : null;
+    const labels = terminal?.labels ?? {};
+    // Pi labels its session file, the Claude SessionStart hook its transcript.
+    const kind = labels["herdr.pi.session"] ? "codex" : labels["herdr.claude.session"] ? "claude" : null;
+    if (!kind) return null;
+    const file = labels[kind === "codex" ? "herdr.pi.session" : "herdr.claude.session"];
+    return { kind, file, accountId: labels["herdr.account.id"] ?? null, cwd: current.cwd };
   }
 
-  openTab(account, name, args = [], folder = focused()?.cwd) {
+  openTab(account, name, args = [], folder = focused()?.cwd, action = "launch") {
     closeOverlay(props().overlay);
     run("tab.new", {
       name,
       ...(folder ? { folder } : {}),
-      argv: ["node", `${appHome()}/mods/account-usage/account-control.mjs`, "launch", account.id, ...args],
+      argv: ["node", `${appHome()}/mods/account-usage/account-control.mjs`, action, account.id, ...args],
     });
   }
 
@@ -167,8 +171,8 @@ export default class AccountUsage extends View {
     const hasWindows = Boolean(account.session || account.weekly || account.extra);
     const ready = account.kind === "claude" && this.subscriptionReady(account);
     const expanded = this.expanded.has(account.id);
-    const chat = account.kind === "codex" ? this.focusedChat() : null;
-    const canMove = Boolean(chat) && chat.accountId !== account.id;
+    const chat = this.focusedChat();
+    const canMove = chat?.kind === account.kind && chat.accountId !== account.id;
     return v_flex().id(`account-${index}`).flex_none().p(8).gap(5).rounded(8).border_1().border_color(t.border).bg(t.background)
       .child(h_flex().id(`account-head-${account.id}`).h(28).items_center().gap(7).cursor_pointer().rounded(6).hover((el) => el.bg(t.hover))
         .on_click((_event, cx) => { expanded ? this.expanded.delete(account.id) : this.expanded.add(account.id); cx.notify(); })
@@ -182,8 +186,8 @@ export default class AccountUsage extends View {
           .child(div().size(5).rounded_full().bg(t.ansi1)).child("Ready")))
         .when(Boolean(account.stale), (el) => el.child(div().text_size(9).text_color(t.ansi3).child("Cached")))
         .when(canMove, (el) => el.child(this.tabButton(t, account, "move", "Move chat here",
-          `Continue the focused Pi conversation in a new ${account.label} tab`,
-          () => this.openTab(account, `${account.label} · moved`, ["--fork", chat.sessionFile], chat.cwd))))
+          `Continue the focused conversation in a new ${account.label} tab`,
+          () => this.openTab(account, `${account.label} · moved`, [chat.file], chat.cwd, "move"))))
         .child(this.tabButton(t, account, "new", "New tab", `Start a new ${account.label} chat`, () => this.openTab(account, account.label)))
         .when(account.kind === "claude" && ["subscription", "api"].includes(account.authMode), (el) => el.child(this.authToggle(t, account)))
         .child(div().w(14).text_center().text_size(10).text_color(t.dim).child(expanded ? "▴" : "▾")))

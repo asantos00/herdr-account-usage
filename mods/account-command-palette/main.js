@@ -7,8 +7,8 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { appHome, checking, closeOverlay, commands, exec, keys, layouts, openOverlay, props, run, shared, theme, window as win } from "herdr";
-import { accountEntries } from "./account-entries.mjs";
+import { appHome, checking, closeOverlay, commands, exec, focused, keys, layouts, openOverlay, props, run, terminals, shared, theme, window as win } from "herdr";
+import { accountEntries, chatOf, switchEntries } from "./account-entries.mjs";
 
 // The list keeps one height while you move: rows and group titles have fixed
 // heights, and the window shows as many as fit in LIST_H.
@@ -78,7 +78,7 @@ function titleOf(name) {
 }
 
 // Every entry for the state we're in now.
-function entries(accounts = []) {
+function entries(accounts = [], chat = null) {
   const known = new Set(commands().map((c) => c.name));
   const mac = win()?.platform === "macos";
   const list = NAMED.filter(([n]) => known.has(n))
@@ -88,7 +88,7 @@ function entries(accounts = []) {
     const t = { main: "Herdr", terminals: "Terminals", win98: "Herdr 98" }[l] ?? l.charAt(0).toUpperCase() + l.slice(1);
     list.push({ name: "layout.switch", args: { name: l }, group: "Layout", title: `Layout: ${t}`, words: `look ${l}` });
   }
-  list.push(...accountEntries(accounts));
+  list.push(...switchEntries(accounts, chat), ...accountEntries(accounts));
   // Anything new in the app shows up too, until it gets a better name here.
   const named = new Set(NAMED.map(([n]) => n));
   for (const c of commands()) {
@@ -143,6 +143,7 @@ export default class Palette extends View {
     this.scroll = 0;
     this.recent = JSON.parse(localStorage.getItem("recent") ?? "[]");
     this.accounts = [];
+    this.chat = this.focusedChat();
     this.handle = cx.focus_handle();
     if (checking()) return;
     cx.spawn(async (cx) => {
@@ -154,6 +155,26 @@ export default class Palette extends View {
     });
   }
 
+  // The chat in the focused pane, read before the palette takes focus.
+  focusedChat() {
+    const current = focused();
+    if (!current?.terminal || !current.pane) return null;
+    const chat = chatOf(terminals().find((terminal) => terminal.address === current.terminal)?.labels);
+    return chat && { ...chat, pane: current.pane };
+  }
+
+  // Continues the chat on another account in the same place: the new agent
+  // opens beside the old one, which then closes. The old account keeps its
+  // copy of the conversation.
+  switchChat(chat, accountId) {
+    run("pane.split", {
+      direction: "right",
+      pane: chat.pane,
+      argv: ["node", `${appHome()}/mods/account-usage/account-control.mjs`, "move", accountId, chat.file],
+    });
+    run("pane.close", { pane: chat.pane });
+  }
+
   close() {
     closeOverlay(props().overlay);
   }
@@ -163,7 +184,9 @@ export default class Palette extends View {
     this.recent = [e.id, ...this.recent.filter((r) => r !== e.id)].slice(0, 20);
     localStorage.setItem("recent", JSON.stringify(this.recent));
     this.close();
-    if (e.profileId) {
+    if (e.switchTo && this.chat) {
+      this.switchChat(this.chat, e.switchTo);
+    } else if (e.profileId) {
       run("tab.new", {
         name: e.title.replace(/^New chat: /, ""),
         argv: ["node", `${appHome()}/mods/account-usage/account-control.mjs`, "launch", e.profileId],
@@ -180,7 +203,7 @@ export default class Palette extends View {
 
   // The rows to show: grouped when empty, ranked while typing.
   rows() {
-    const all = entries(this.accounts);
+    const all = entries(this.accounts, this.chat);
     const q = this.query.trim().toLowerCase().replace(/\s+/g, "");
     if (!q) {
       const recent = this.recent.map((id) => all.find((e) => e.id === id)).filter(Boolean).slice(0, 5);
