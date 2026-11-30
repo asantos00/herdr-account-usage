@@ -7,7 +7,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, props, run, theme, home, layout, terminals } from "herdr";
-import { sessionRoute } from "./session-route.mjs";
+import { paneBadge } from "./session-route.mjs";
 
 // Match the first visible tab frame, including the active child of a stack.
 function paneFrame(node) {
@@ -66,8 +66,8 @@ export default class Pane extends View {
     const st = p.status;
     const pane = p.pane;
     const terminal = p.terminal ? terminals().find((item) => item.address === p.terminal) : null;
-    const route = sessionRoute(terminal?.labels);
-    const routeColor = route?.id === "api" ? t.ansi3 : t.done;
+    const badge = paneBadge(terminal?.labels);
+    const badgeColor = badge?.route === "api" ? t.ansi3 : badge?.route === "subscription" ? t.done : t.muted;
     const bottom = paneFrame(layout())?.header?.position === "bottom";
     return h_flex()
       .id(`pane-head-${pane}`)
@@ -84,9 +84,9 @@ export default class Pane extends View {
       .on_click(() => run("pane.focus", { pane }))
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name))
-      .when(Boolean(route), (el) => el.child(div().flex_none().h(18).px(6).flex().items_center().rounded(5)
-        .bg(`${routeColor}22`).text_size(10).font_semibold().text_color(routeColor)
-        .tooltip(`Billing route: ${route.label}`).child(route.label)))
+      .when(Boolean(badge), (el) => el.child(div().flex_none().h(18).px(6).flex().items_center().rounded(5)
+        .bg(`${badgeColor}22`).text_size(10).font_semibold().text_color(badgeColor)
+        .tooltip(badge.tooltip).child(badge.text)))
       .child(div().flex_1().truncate().text_color(t.dim).child(folder(p.cwd)))
       .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
       .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
