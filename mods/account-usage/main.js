@@ -51,6 +51,8 @@ export default class AccountUsage extends View {
     this.expanded = new Set();
     this.handle = cx.focus_handle();
     if (checking()) return;
+    // Keep Herdr's agent menu in step with the discovered accounts.
+    exec("node", [`${appHome()}/mods/account-usage/account-control.mjs`, "sync-programs"]).catch(() => {});
     this.refresh(cx);
     cx.timer.every(300000, (cx) => this.refresh(cx));
   }

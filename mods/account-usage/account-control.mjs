@@ -1,11 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { accountTerminalLabels, colorAccountProfiles } from "./account-colors.mjs";
 import { identityForAccount } from "./account-identity.mjs";
 import { discoverAccountProfiles, launchArgv, resolveProfile } from "./account-profiles.mjs";
 import { inspectAuthMode, serializeSettings, switchAuthMode } from "./claude-auth.mjs";
 import { prepareCodexPiProfile } from "./codex-pi-profile.mjs";
+import { syncPrograms } from "./account-programs.mjs";
 
 function switchClaudeAuth(profile, targetMode) {
   if (profile.kind !== "claude") throw new Error("Billing mode is only available for Claude profiles.");
@@ -50,6 +52,11 @@ function main() {
       return { id: profile.id, kind: profile.kind, label: profile.label, email: identity.email, color: profile.color };
     });
     process.stdout.write(JSON.stringify({ accounts }));
+    return;
+  }
+  if (action === "sync-programs") {
+    const changed = syncPrograms(profiles, { controlPath: fileURLToPath(import.meta.url) });
+    process.stdout.write(JSON.stringify({ changed }));
     return;
   }
   const profile = resolveProfile(profiles, id);
