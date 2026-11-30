@@ -14,8 +14,12 @@ export function paneBadge(labels) {
   const route = sessionRoute(labels);
   const name = labels?.["herdr.account.label"];
   const account = typeof name === "string" && name.trim() ? name.trim() : null;
-  if (!route && !account) return null;
+  if (!route && !account) {
+    // A Pi chat started outside the launcher runs on the shared login.
+    if (!labels?.["herdr.pi.session"]) return null;
+    return { text: "Shared login", tooltip: "Not on an account. Click to pick one.", route: null };
+  }
   const text = [account, route?.label].filter(Boolean).join(" · ");
-  const tooltip = [account && `Account: ${account}`, route && `Billing route: ${route.label}`].filter(Boolean).join(" · ");
+  const tooltip = [account && `Account: ${account}`, route && `Billing route: ${route.label}`, "Click to switch account"].filter(Boolean).join(" · ");
   return { text, tooltip, route: route?.id ?? null };
 }

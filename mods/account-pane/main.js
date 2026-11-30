@@ -6,7 +6,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, theme, home, layout, terminals } from "herdr";
+import { openOverlay, panes, props, run, theme, home, layout, terminals } from "herdr";
 import { paneBadge } from "./session-route.mjs";
 
 // Match the first visible tab frame, including the active child of a stack.
@@ -85,8 +85,14 @@ export default class Pane extends View {
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name))
       .when(Boolean(badge), (el) => el.child(div().flex_none().h(18).px(6).flex().items_center().rounded(5)
+        .id(`pane-account-${pane}`).cursor_pointer().hover((s) => s.bg(`${badgeColor}38`))
         .bg(`${badgeColor}22`).text_size(10).font_semibold().text_color(badgeColor)
-        .tooltip(badge.tooltip).child(badge.text)))
+        .tooltip(badge.tooltip).child(badge.text)
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          // The Accounts popup, aimed at this pane's chat: pick an account to continue it on.
+          openOverlay({ mod: "account-usage", kind: "popup", width: 620, height: 400, props: { pane, terminal: p.terminal } });
+        })))
       .child(div().flex_1().truncate().text_color(t.dim).child(folder(p.cwd)))
       .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
       .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
