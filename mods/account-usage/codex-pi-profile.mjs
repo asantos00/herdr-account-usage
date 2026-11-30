@@ -2,7 +2,11 @@ import * as nodeFs from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const PROVIDER = "openai-codex";
+// Pi owns each profile's auth.json: only Pi's own /login and token refreshes
+// write subscription credentials there, so a login lasts for every tab of that
+// account and other accounts keep theirs. The launcher never copies OAuth
+// credentials in, because OpenAI refresh tokens are single-use: two holders of
+// one token race to refresh it and whichever loses is logged out.
 const PRIVATE_ENTRIES = new Set(["auth.json", "auth-backups", "sessions"]);
 
 function readJson(fs, path) {
@@ -14,33 +18,16 @@ function readJson(fs, path) {
   }
 }
 
-function jwtExpiry(token) {
+function seedAuth(fs, sharedAuthPath, targetAuthPath) {
+  let stat;
   try {
-    const payload = token.split(".")[1];
-    if (!payload) return 0;
-    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-    return Number.isFinite(Number(parsed.exp)) ? Number(parsed.exp) * 1000 : 0;
-  } catch {
-    return 0;
-  }
-}
-
-function importedCredential(codexAuth) {
-  const tokens = codexAuth?.tokens;
-  const access = tokens?.access_token;
-  const refresh = tokens?.refresh_token;
-  const accountId = tokens?.account_id;
-  if (typeof access !== "string" || !access || typeof refresh !== "string" || !refresh || typeof accountId !== "string" || !accountId) {
-    throw new Error("The selected Codex profile does not contain reusable subscription credentials.");
-  }
-  return { type: "oauth", access, refresh, expires: jwtExpiry(access), accountId };
-}
-
-function atomicJson(fs, path, value) {
-  const temporary = `${path}.tmp-${process.pid}`;
-  fs.writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-  fs.renameSync(temporary, path);
-  fs.chmodSync(path, 0o600);
+    stat = fs.lstatSync(targetAuthPath);
+  } catch {}
+  if (stat?.isFile()) return;
+  // A symlinked auth.json would make every account share one login.
+  if (stat) fs.rmSync(targetAuthPath);
+  const keys = Object.fromEntries(Object.entries(readJson(fs, sharedAuthPath)).filter(([, credential]) => credential?.type !== "oauth"));
+  fs.writeFileSync(targetAuthPath, `${JSON.stringify(keys, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
 }
 
 export function prepareCodexPiProfile(profile, {
@@ -62,12 +49,6 @@ export function prepareCodexPiProfile(profile, {
     if (!fs.existsSync(destination)) fs.symlinkSync(join(baseAgentDir, entry.name), destination, entry.isDirectory() ? "dir" : "file");
   }
 
-  const sourceCredential = importedCredential(readJson(fs, join(profile.configDir, "auth.json")));
-  const targetAuthPath = join(target, "auth.json");
-  const existing = readJson(fs, targetAuthPath);
-  const current = existing[PROVIDER];
-  const selected = current?.type === "oauth" && current.accountId === sourceCredential.accountId ? current : sourceCredential;
-  const shared = readJson(fs, join(baseAgentDir, "auth.json"));
-  atomicJson(fs, targetAuthPath, { ...shared, ...existing, [PROVIDER]: selected });
+  seedAuth(fs, join(baseAgentDir, "auth.json"), join(target, "auth.json"));
   return target;
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { prepareCodexPiProfile } from "./codex-pi-profile.mjs";
@@ -16,40 +16,69 @@ function fixture() {
   mkdirSync(join(baseAgentDir, "skills"), { recursive: true });
   mkdirSync(configDir, { recursive: true });
   writeFileSync(join(baseAgentDir, "settings.json"), "{}\n");
-  writeFileSync(join(baseAgentDir, "auth.json"), JSON.stringify({ anthropic: { type: "api_key", key: "shared" } }));
+  writeFileSync(join(baseAgentDir, "auth.json"), JSON.stringify({
+    anthropic: { type: "api_key", key: "shared" },
+    "openai-codex": { type: "oauth", access: "personal", refresh: "personal-refresh", expires: 9_999_999_999_999, accountId: "personal-account" },
+  }));
   writeFileSync(join(configDir, "auth.json"), JSON.stringify({ tokens: {
     access_token: token(), refresh_token: "codex-refresh", account_id: "company-account",
   } }));
   return { home, baseAgentDir, configDir };
 }
 
-test("creates a Pi profile that shares resources but uses the selected Codex subscription", () => {
+function readAuth(target) {
+  return JSON.parse(readFileSync(join(target, "auth.json"), "utf8"));
+}
+
+test("creates a Pi profile that shares resources and API keys but not subscription logins", () => {
   const value = fixture();
   try {
     const target = prepareCodexPiProfile({ id: "codex-company", kind: "codex", configDir: value.configDir }, value);
     assert.equal(realpathSync(join(target, "settings.json")), realpathSync(join(value.baseAgentDir, "settings.json")));
     assert.equal(realpathSync(join(target, "skills")), realpathSync(join(value.baseAgentDir, "skills")));
-    const auth = JSON.parse(readFileSync(join(target, "auth.json"), "utf8"));
-    assert.equal(auth.anthropic.key, "shared");
-    assert.deepEqual(auth["openai-codex"], {
-      type: "oauth", access: token(), refresh: "codex-refresh", expires: 2_000_000_000_000, accountId: "company-account",
-    });
+    assert.ok(lstatSync(join(target, "auth.json")).isFile());
+    assert.deepEqual(readAuth(target), { anthropic: { type: "api_key", key: "shared" } });
   } finally {
     rmSync(value.home, { recursive: true, force: true });
   }
 });
 
-test("keeps a matching Pi credential after Pi refreshes it", () => {
+test("never overwrites a Pi login, even an expired one", () => {
   const value = fixture();
   try {
     const profile = { id: "codex-company", kind: "codex", configDir: value.configDir };
     const target = prepareCodexPiProfile(profile, value);
-    const authPath = join(target, "auth.json");
-    const auth = JSON.parse(readFileSync(authPath, "utf8"));
-    auth["openai-codex"] = { type: "oauth", access: "new-access", refresh: "new-refresh", expires: 9_999_999_999_999, accountId: "company-account" };
-    writeFileSync(authPath, JSON.stringify(auth));
+    const login = { "openai-codex": { type: "oauth", access: "pi-login", refresh: "pi-refresh", expires: 1_000, accountId: "other-account" } };
+    writeFileSync(join(target, "auth.json"), JSON.stringify(login));
     prepareCodexPiProfile(profile, value);
-    assert.equal(JSON.parse(readFileSync(authPath, "utf8"))["openai-codex"].access, "new-access");
+    assert.deepEqual(readAuth(target), login);
+  } finally {
+    rmSync(value.home, { recursive: true, force: true });
+  }
+});
+
+test("keeps each account's Pi login separate", () => {
+  const value = fixture();
+  try {
+    const company = prepareCodexPiProfile({ id: "codex-company", kind: "codex", configDir: value.configDir }, value);
+    const personal = prepareCodexPiProfile({ id: "codex-personal", kind: "codex", configDir: value.configDir }, value);
+    writeFileSync(join(company, "auth.json"), JSON.stringify({ "openai-codex": { type: "oauth", access: "company-login" } }));
+    assert.equal(readAuth(personal)["openai-codex"], undefined);
+  } finally {
+    rmSync(value.home, { recursive: true, force: true });
+  }
+});
+
+test("replaces a symlinked auth.json with a private one", () => {
+  const value = fixture();
+  try {
+    const target = join(value.home, ".pi", "account-profiles", "codex-company");
+    mkdirSync(target, { recursive: true });
+    symlinkSync(join(value.baseAgentDir, "auth.json"), join(target, "auth.json"));
+    prepareCodexPiProfile({ id: "codex-company", kind: "codex", configDir: value.configDir }, value);
+    assert.ok(lstatSync(join(target, "auth.json")).isFile());
+    assert.equal(readAuth(target)["openai-codex"], undefined);
+    assert.equal(JSON.parse(readFileSync(join(value.baseAgentDir, "auth.json"), "utf8"))["openai-codex"].access, "personal");
   } finally {
     rmSync(value.home, { recursive: true, force: true });
   }
