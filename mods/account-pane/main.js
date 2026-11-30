@@ -66,7 +66,8 @@ export default class Pane extends View {
     const st = p.status;
     const pane = p.pane;
     const terminal = p.terminal ? terminals().find((item) => item.address === p.terminal) : null;
-    const badge = paneBadge(terminal?.labels);
+    // Agents with no account labels still get a badge, to pick one.
+    const badge = paneBadge(terminal?.labels) ?? (p.program?.agent ? { text: "Account", tooltip: "Click to switch account", route: null } : null);
     const badgeColor = badge?.route === "api" ? t.ansi3 : badge?.route === "subscription" ? t.done : t.muted;
     const bottom = paneFrame(layout())?.header?.position === "bottom";
     return h_flex()
@@ -90,8 +91,7 @@ export default class Pane extends View {
         .tooltip(badge.tooltip).child(badge.text)
         .on_click((_e, cx) => {
           cx.stop_propagation();
-          // The Accounts popup, aimed at this pane's chat: pick an account to continue it on.
-          openOverlay({ mod: "account-usage", kind: "popup", width: 620, height: 400, props: { pane, terminal: p.terminal } });
+          openOverlay({ mod: "account-switch", kind: "popup", width: 320, height: 260, props: { pane, terminal: p.terminal } });
         })))
       .child(div().flex_1().truncate().text_color(t.dim).child(folder(p.cwd)))
       .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))

@@ -151,6 +151,14 @@ export default class Palette extends View {
         const response = await exec("node", [`${appHome()}/mods/account-usage/account-control.mjs`, "list"]);
         if (response.code === 0) this.accounts = JSON.parse(response.stdout).accounts ?? [];
       } catch {}
+      // Finds Claude chats the session labels missed, from the running process.
+      if (!this.chat && this.pane) {
+        try {
+          const found = await exec("node", [`${appHome()}/mods/account-usage/account-control.mjs`, "chat", this.pane.terminal]);
+          const chat = JSON.parse(found.stdout).chat;
+          if (chat) this.chat = { ...chat, pane: this.pane.pane };
+        } catch {}
+      }
       cx.notify();
     });
   }
@@ -159,6 +167,7 @@ export default class Palette extends View {
   focusedChat() {
     const current = focused();
     if (!current?.terminal || !current.pane) return null;
+    this.pane = { pane: current.pane, terminal: current.terminal };
     const chat = chatOf(terminals().find((terminal) => terminal.address === current.terminal)?.labels);
     return chat && { ...chat, pane: current.pane };
   }

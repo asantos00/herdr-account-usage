@@ -1,0 +1,10 @@
+{
+  "place": "none",
+  "title": "Switch account",
+  "focusable": true,
+  "overlay": {
+    "kind": "popup",
+    "width": 320,
+    "height": 260
+  }
+}
