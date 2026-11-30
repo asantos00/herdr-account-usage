@@ -157,3 +157,9 @@ test("the chat launcher opens Pi with the selected Codex subscription", () => {
   assert.match(labels, /label t-account herdr\.account\.kind=codex/);
   assert.match(labels, /label t-account herdr\.account\.color=#59C18C/);
 });
+
+test("passes extra arguments through to the launched agent", () => {
+  assert.deepEqual(launchArgv({ kind: "codex", configDir: "/profiles/codex-work" }, { piAgentDir: "/pi/work", args: ["--fork", "/s.jsonl"] }), [
+    "env", "CODEX_HOME=/profiles/codex-work", "PI_CODING_AGENT_DIR=/pi/work", "pi", "--fork", "/s.jsonl",
+  ]);
+});
